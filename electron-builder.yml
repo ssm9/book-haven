@@ -1,0 +1,27 @@
+appId: com.bookhaven.app
+productName: Book Haven
+directories:
+  output: release
+files:
+  - out/main/**/*
+  - out/preload/**/*
+  - out/renderer/**/*
+  - package.json
+asar: true
+asarUnpack:
+  - '**/node_modules/@duckdb/node-bindings-*/**/*'
+  - '**/node_modules/better-sqlite3/{build/Release,prebuilds}/*.node'
+publish: null
+beforePack: scripts/check-bundled-aria2.cjs
+extraResources:
+  - from: .local/aria2-bundle/${platform}-${arch}
+    to: aria2
+win:
+  target: [nsis]
+mac:
+  target: [dmg]
+  category: public.app-category.books
+linux:
+  target: [AppImage, deb]
+  maintainer: Book Haven contributors
+  category: Education

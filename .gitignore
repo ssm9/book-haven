@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Build output
+out/
+release/
+
+# Test artifacts
+test-results/
+playwright-report/
+blob-report/
+
+# Local data dirs (app runtime data lives in userData, but keep big local trees out)
+/downloads/
+/data/
+
+# Large seed corpus: the torrents.json + 15k .torrent manifests (tracked on
+# their own terms if ever needed; excluded here to keep clones fast)
+/torrent-data/
+/torrents.json
+/magnets.txt
+/metadata.txt
+
+# Claude local checkouts / scratch
+/.local/
+/.claude/
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
