@@ -24,6 +24,8 @@ blob-report/
 # Claude local checkouts / scratch
 /.local/
 /.claude/
+/.worktrees/
+/.superpowers/
 
 # OS noise
 .DS_Store
