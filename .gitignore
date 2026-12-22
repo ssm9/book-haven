@@ -5,6 +5,9 @@ node_modules/
 out/
 release/
 
+# Test-only bundle of the worker entry, built on the fly by routes.test.ts
+/src/main/work-thread.js
+
 # Test artifacts
 test-results/
 playwright-report/
