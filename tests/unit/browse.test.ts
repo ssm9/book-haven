@@ -15,11 +15,23 @@ describe('listDirectory', () => {
   afterEach(() => rmSync(tmpRoot, { recursive: true, force: true }))
 
   it('rejects a path outside every configured root', () => {
-    expect(() => listDirectory(['/data'], '/etc')).toThrow()
+    const root = join(tmpRoot, 'root')
+    const outside = join(tmpRoot, 'outside')
+
+    mkdirSync(root)
+    mkdirSync(outside)
+
+    expect(() => listDirectory([root], outside)).toThrow()
   })
 
   it('rejects dot-dot segments that resolve outside the root', () => {
-    expect(() => listDirectory(['/data'], '/data/../etc')).toThrow()
+    const root = join(tmpRoot, 'root')
+    const escapePath = join(root, '..', 'outside')
+
+    mkdirSync(root)
+    mkdirSync(escapePath)
+
+    expect(() => listDirectory([root], escapePath)).toThrow()
   })
 
   it('rejects a symlink that resolves outside the root', () => {
