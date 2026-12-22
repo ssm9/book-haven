@@ -3,7 +3,7 @@ import type { ActivityApi, ActivitySnapshot } from '../shared/activity'
 import type { CatalogApi, InventoryApi, LibraryApi } from '../shared/inventory'
 import type { DownloadsApi } from '../shared/downloads'
 import type { AppSettings, SettingsApi } from '../shared/settings'
-import { sourceFormats, type DatabaseSetupApi } from '../shared/databaseSetup'
+import { sourceFormats, type DatabaseSetupApi, type SetupOverview } from '../shared/databaseSetup'
 
 async function parseBody<T>(response: Response): Promise<T> {
   if (!response.ok) {
@@ -129,6 +129,12 @@ const downloads: DownloadsApi = {
   },
   remove: (id) => post(`/api/downloads/${id}/remove`),
   open: async (id) => {
+    const response = await fetch(`/api/downloads/${id}/file`)
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: string } | null
+      throw new Error(body?.error || 'Your operating system could not open this file.')
+    }
+    void response.body?.cancel()
     const win = window.open(`/api/downloads/${id}/file`, '_blank')
     if (!win) throw new Error('Your browser blocked opening this file. Allow pop-ups for this site and try again.')
   }
@@ -191,13 +197,21 @@ const databaseSetup: DatabaseSetupApi = {
     return post('/api/setup/generate', { path })
   },
   buildStarter: async (profile, syncManifests) => {
-    const label = profile === 'starter' ? 'starter catalog' : 'Z-Library 3 expansion'
-    const estimate = profile === 'starter'
-      ? 'The reference starter downloads about 4.5 GB and recommends 11 GiB of working space.'
-      : 'Allow at least 11 GiB of working space for the five additional Parquet files and SQLite.'
-    const extra = syncManifests ? ' Book Haven may also fetch the torrent inventory and up to 100 exact catalog-mapped .torrent manifests over HTTPS. This does not contact BitTorrent peers.' : ''
-    const ok = await confirmAction(`Build the ${label}?`, `Book Haven uses HTTPS and keeps completed imports. ${estimate}${extra}`, 'Build catalog')
-    if (!ok) return null
+    const overview = await get<SetupOverview>('/api/setup/overview')
+    const { completed, total } = overview[profile]
+    if (completed !== total || syncManifests) {
+      const label = profile === 'starter' ? 'starter catalog' : 'Z-Library 3 expansion'
+      const estimate = profile === 'starter'
+        ? 'The reference starter downloads about 4.5 GB and recommends 11 GiB of working space.'
+        : 'Allow at least 11 GiB of working space for the five additional Parquet files and SQLite.'
+      const extra = syncManifests ? ' Book Haven may also fetch the torrent inventory and up to 100 exact catalog-mapped .torrent manifests over HTTPS. This does not contact BitTorrent peers.' : ''
+      const ok = await confirmAction(
+        `Build the ${label}?`,
+        `${total - completed} metadata inputs remain. Book Haven uses HTTPS and keeps completed imports. ${estimate}${extra}`,
+        'Build catalog'
+      )
+      if (!ok) return null
+    }
     return post('/api/setup/starter', { profile, sync: syncManifests })
   },
   syncBookManifests: async (bookId) => {
@@ -216,12 +230,18 @@ const databaseSetup: DatabaseSetupApi = {
     return post('/api/setup/source', { format, path })
   },
   build: async (shards) => {
-    const ok = await confirmAction(
-      'Download and import the selected metadata file(s)?',
-      'SQLite needs extra disk space on top of the compressed downloads. BitTorrent trackers and peers can see your IP address and aria2 may upload pieces. Book files and covers are not selected.',
-      'Build database'
-    )
-    if (!ok) return null
+    const overview = await get<SetupOverview>('/api/setup/overview')
+    const selectedKeys = new Set(shards.map(({ btih, index }) => `${btih}:${index}`))
+    const pending = overview.shards.filter((shard) => selectedKeys.has(`${shard.btih}:${shard.index}`) && !shard.completed)
+    if (pending.length) {
+      const bytes = pending.reduce((total, shard) => total + shard.size, 0)
+      const ok = await confirmAction(
+        `Download and import ${pending.length} selected metadata file(s)?`,
+        `The selected compressed files total ${(bytes / 1e9).toFixed(2)} GB before reuse of downloaded files. SQLite needs extra disk space. BitTorrent trackers and peers can see your IP address and aria2 may upload pieces. Book files and covers are not selected.`,
+        'Build database'
+      )
+      if (!ok) return null
+    }
     return post('/api/setup/build', { selection: shards })
   }
 }
