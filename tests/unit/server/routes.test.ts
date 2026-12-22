@@ -95,6 +95,36 @@ describe('server routes', () => {
     await first
   })
 
+  it('a running setup job does not block POST /api/downloads/enqueue', async () => {
+    let release = (): void => {}
+    const started = new Promise<void>((resolveStarted) => {
+      const original = WorkClient.prototype.call
+      vi.spyOn(WorkClient.prototype, 'call').mockImplementation(function (this: WorkClient, method: string, ...args: unknown[]) {
+        if (method === 'setupPrepare') {
+          resolveStarted()
+          return new Promise((resolve) => { release = () => resolve(undefined) })
+        }
+        if (method === 'downloadsEnqueue') return Promise.resolve({ id: 'x', title: 't', fileName: 'f', size: 1, status: 'queued' })
+        return (original as (...a: unknown[]) => unknown).apply(this, [method, ...args]) as never
+      })
+    })
+    const setupJob = app.inject({ method: 'POST', url: '/api/setup/prepare', headers: csrf })
+    await started
+    const enqueue = await app.inject({ method: 'POST', url: '/api/downloads/enqueue', headers: csrf, payload: { bookId: 'book-1' } })
+    expect(enqueue.statusCode).toBe(200)
+    release()
+    await setupJob
+  })
+
+  it('POST /api/downloads/:id/resume responds instead of hanging when the job is unknown', async () => {
+    const response = await Promise.race([
+      app.inject({ method: 'POST', url: '/api/downloads/11111111-1111-1111-1111-111111111111/resume', headers: csrf }),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out — handler never sent a response')), 1500))
+    ])
+    expect(response.statusCode).toBeGreaterThanOrEqual(400)
+    expect(response.json().error).toBeTypeOf('string')
+  })
+
   it('GET /api/downloads/:id/file streams without reading the whole file into one buffer', async () => {
     await app.inject({ method: 'GET', url: '/api/downloads' })
     const downloadDirectory = join(configDir, 'books')

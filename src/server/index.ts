@@ -51,7 +51,11 @@ export async function buildServer(options: { configDir: string; browseRoots: str
   const settings = new SettingsStore(options.configDir)
   const initialSettings = settings.get()
   let closing = false
-  let confirmationOpen = false
+  // Guards setup/import single-flight only (held for the full duration of the
+  // mutating work.call now that there's no confirmation dialog to bound the
+  // window). Downloads enqueue/resume must NOT be gated by this — a setup job
+  // can run for hours and must not starve unrelated download requests.
+  let setupBusy = false
   const sockets = new Set<WebSocket>()
   const broadcast = (snapshot: unknown): void => {
     const payload = JSON.stringify(snapshot)
@@ -63,21 +67,21 @@ export async function buildServer(options: { configDir: string; browseRoots: str
   )
 
   const setupAvailable = (): void => {
-    if (closing || confirmationOpen || work.snapshot().current) throw new Error('Wait for the current database operation to finish.')
+    if (closing || setupBusy || work.snapshot().current) throw new Error('Wait for the current database operation to finish.')
   }
 
   async function exclusiveSetup<T>(action: () => Promise<T>): Promise<T> {
     setupAvailable()
-    confirmationOpen = true
+    setupBusy = true
     try {
       return await action()
     } finally {
-      confirmationOpen = false
+      setupBusy = false
     }
   }
 
   function guardDownload(): void {
-    if (confirmationOpen || closing) throw new Error('Wait for the current operation to finish.')
+    if (closing) throw new Error('Wait for the current operation to finish.')
   }
 
   const downloadId = (id: unknown): string => {
@@ -329,7 +333,7 @@ export async function buildServer(options: { configDir: string; browseRoots: str
   app.post('/api/downloads/:id/resume', (request) => {
     const { id } = request.params as { id: string }
     const jobId = downloadId(id)
-    if (closing || confirmationOpen) return undefined
+    if (closing) throw new Error('Book Haven is shutting down.')
     return work.call('downloadsResume', jobId)
   })
 
@@ -360,6 +364,14 @@ async function main(): Promise<void> {
   const configDir = process.env['CONFIG_DIR'] ?? '/data/config'
   const browseRoots = (process.env['BROWSE_ROOTS'] ?? '/data').split(',').map((root) => root.trim()).filter(Boolean)
   const app = await buildServer({ configDir, browseRoots })
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(signal, () => {
+      void app.close().then(
+        () => process.exit(0),
+        (error: unknown) => { app.log.error(error, 'Book Haven shutdown'); process.exit(1) }
+      )
+    })
+  }
   await app.listen({ port, host: '0.0.0.0' })
 }
 
