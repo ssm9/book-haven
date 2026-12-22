@@ -5,6 +5,7 @@ import { DatabaseSetupPanel } from '@/components/DatabaseSetupPanel'
 import { DownloadsPanel } from '@/components/DownloadsPanel'
 import { SettingsPanel } from '@/components/SettingsPanel'
 import { ActivityPanel } from '@/components/ActivityPanel'
+import { DialogHost } from '@/components/DialogHost'
 import { useActivity } from '@/lib/activity'
 
 const sections = [
@@ -59,6 +60,7 @@ export default function App(): React.JSX.Element {
 
   return (
     <div className="flex min-h-dvh flex-col md:h-dvh md:flex-row md:overflow-hidden">
+      <DialogHost />
       <aside className="order-first flex shrink-0 flex-col border-b bg-panel px-3 pb-2 pt-3 sm:px-5 md:w-52 md:overflow-y-auto md:border-r md:border-b-0 md:px-4 md:py-6 lg:w-56">
         <div className="mb-3 flex items-center gap-2.5 px-1 md:mb-8 md:px-1.5">
           <span className="grid size-9 shrink-0 place-items-center rounded-md border border-primary/30 bg-gold-wash text-gold-ink md:size-10">
