@@ -11,4 +11,6 @@ services:
     environment:
       PORT: 8080
       CONFIG_DIR: /data/config
+      DB_DIR: /data/db
+      DOWNLOAD_DIR: /data/downloads
       BROWSE_ROOTS: /data

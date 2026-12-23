@@ -1,5 +1,14 @@
 # Deploying Book Haven
 
+## Trust model: LAN-only, no authentication
+
+This server has **no authentication of any kind**. Anyone who can reach the
+configured port has full read/write access to the catalog and downloaded
+books, and can trigger BitTorrent downloads from the host's IP address. It
+must stay on a trusted LAN only — do not port-forward it, and do not put it
+behind a public reverse proxy. Everyone on the network has full control of
+the app.
+
 ## Build the image
 
 ```bash
@@ -39,7 +48,9 @@ varies by TrueNAS version; look for "deploy a custom Docker image"):
   - host directory → `/data/downloads` (downloaded books)
 - **Environment variables**:
   - `PORT=8080`
-  - `CONFIG_DIR=/data/config`
+  - `CONFIG_DIR=/data/config` (settings and app config)
+  - `DB_DIR=/data/db` (the book catalog database)
+  - `DOWNLOAD_DIR=/data/downloads` (downloaded books)
   - `BROWSE_ROOTS=/data`
 
 Save and deploy. Once the app is running, open `http://<truenas-host>:8080` in

@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import fastifyWebsocket from '@fastify/websocket'
 import fastifyStatic from '@fastify/static'
 import type { WebSocket } from 'ws'
-import { createReadStream } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -43,12 +43,29 @@ function parseOptionsQuery(value: unknown): unknown {
   return typeof value === 'string' && value ? JSON.parse(value) : undefined
 }
 
-export async function buildServer(options: { configDir: string; browseRoots: string[] }): Promise<FastifyInstance> {
+export async function buildServer(
+  options: { configDir: string; browseRoots: string[]; dbDir?: string; downloadDir?: string }
+): Promise<FastifyInstance> {
   const app = Fastify()
   await app.register(fastifyWebsocket)
   await app.register(fastifyStatic, { root: join(here, '../renderer'), prefix: '/' })
 
   const settings = new SettingsStore(options.configDir)
+  // Seed first-run defaults onto the dedicated database/downloads volumes
+  // (rather than SettingsStore's own fallback, which is the config directory
+  // it was constructed with) before any settings.json exists. Once a user has
+  // saved settings, their choices take over and this seeding is skipped.
+  const settingsFile = join(options.configDir, 'settings.json')
+  if (!existsSync(settingsFile)) {
+    if (options.dbDir) {
+      mkdirSync(options.dbDir, { recursive: true })
+      settings.setDirectory('database', options.dbDir)
+    }
+    if (options.downloadDir) {
+      mkdirSync(options.downloadDir, { recursive: true })
+      settings.setDirectory('downloads', options.downloadDir)
+    }
+  }
   const initialSettings = settings.get()
   let closing = false
   // Guards setup/import single-flight only (held for the full duration of the
@@ -62,7 +79,7 @@ export async function buildServer(options: { configDir: string; browseRoots: str
     for (const socket of sockets) socket.send(payload)
   }
   const work = new WorkClient(
-    { settings: initialSettings, defaultDownloadDirectory: join(options.configDir, 'books') },
+    { settings: initialSettings, defaultDownloadDirectory: initialSettings.downloadDirectory },
     broadcast
   )
 
@@ -362,8 +379,10 @@ export async function buildServer(options: { configDir: string; browseRoots: str
 async function main(): Promise<void> {
   const port = Number(process.env['PORT'] ?? 8080)
   const configDir = process.env['CONFIG_DIR'] ?? '/data/config'
+  const dbDir = process.env['DB_DIR'] ?? '/data/db'
+  const downloadDir = process.env['DOWNLOAD_DIR'] ?? '/data/downloads'
   const browseRoots = (process.env['BROWSE_ROOTS'] ?? '/data').split(',').map((root) => root.trim()).filter(Boolean)
-  const app = await buildServer({ configDir, browseRoots })
+  const app = await buildServer({ configDir, browseRoots, dbDir, downloadDir })
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {
       void app.close().then(

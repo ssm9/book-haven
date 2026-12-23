@@ -63,6 +63,30 @@ describe('server routes', () => {
     })
   })
 
+  it('GET /api/settings reports the dedicated db/download directories on a fresh install', async () => {
+    const freshConfigDir = mkdtempSync(join(tmpdir(), 'book-haven-config-'))
+    const dbDir = mkdtempSync(join(tmpdir(), 'book-haven-db-'))
+    const downloadDir = mkdtempSync(join(tmpdir(), 'book-haven-downloads-'))
+    const freshApp = await buildServer({ configDir: freshConfigDir, browseRoots: [browseRoot], dbDir, downloadDir })
+    try {
+      const response = await freshApp.inject({ method: 'GET', url: '/api/settings' })
+      expect(response.statusCode).toBe(200)
+      expect(response.json()).toEqual({
+        databaseDirectory: dbDir,
+        downloadDirectory: downloadDir,
+        retryLimit: 0,
+        downloadKiBps: 0,
+        uploadKiBps: 0,
+        concurrency: 1
+      })
+    } finally {
+      await freshApp.close()
+      rmSync(freshConfigDir, { recursive: true, force: true })
+      rmSync(dbDir, { recursive: true, force: true })
+      rmSync(downloadDir, { recursive: true, force: true })
+    }
+  })
+
   it('POST /api/library/add without the CSRF header is rejected with 403', async () => {
     const rejected = await app.inject({ method: 'POST', url: '/api/library/add', payload: { id: 'book-1' } })
     expect(rejected.statusCode).toBe(403)

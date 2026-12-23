@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process'
-import { resolve } from 'node:path'
+import { resolve, join } from 'node:path'
 
 export interface TestServer {
   url: string
@@ -43,7 +43,19 @@ export async function startServer(dir: string, extraEnv: Record<string, string> 
   for (let attempt = 0; attempt < 20; attempt++) {
     const port = reusePort ?? nextPort++
     const child = spawn('node', [resolve('dist/server/index.js')], {
-      env: { ...process.env, PORT: String(port), CONFIG_DIR: dir, BROWSE_ROOTS: dir, ...extraEnv },
+      env: {
+        ...process.env,
+        PORT: String(port),
+        CONFIG_DIR: dir,
+        // Tests seed sqlite fixtures directly under `dir` before the server
+        // starts, so point the database/download defaults back at `dir`
+        // (matching the pre-fix behavior) rather than real deployment's
+        // dedicated /data/db and /data/downloads volumes.
+        DB_DIR: dir,
+        DOWNLOAD_DIR: join(dir, 'books'),
+        BROWSE_ROOTS: dir,
+        ...extraEnv
+      },
       stdio: 'ignore'
     })
     const url = `http://localhost:${port}`
