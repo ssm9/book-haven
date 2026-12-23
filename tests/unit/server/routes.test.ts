@@ -14,8 +14,9 @@ import { WorkClient } from '../../../src/main/workClient'
 const csrf = { 'x-book-haven': '1' }
 
 // WorkClient loads a sibling 'work-thread.js' next to its own compiled location
-// (electron-vite's build step produces that file). Running straight from TS
-// source has no such build step, so bundle it once for the test run.
+// (scripts/build-server.mjs produces that file for the real build). Running
+// straight from TS source has no such build step, so bundle it once for the
+// test run.
 const here = dirname(fileURLToPath(import.meta.url))
 const workThreadEntry = join(here, '../../../src/main/workThread.ts')
 const workThreadBundle = join(here, '../../../src/main/work-thread.js')

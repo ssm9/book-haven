@@ -3,6 +3,7 @@ node_modules/
 
 # Build output
 out/
+dist/
 release/
 
 # Test-only bundle of the worker entry, built on the fly by routes.test.ts
