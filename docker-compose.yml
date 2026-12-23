@@ -1,0 +1,14 @@
+services:
+  book-haven:
+    build: .
+    image: book-haven
+    ports:
+      - '8080:8080'
+    volumes:
+      - ./data/config:/data/config
+      - ./data/db:/data/db
+      - ./data/downloads:/data/downloads
+    environment:
+      PORT: 8080
+      CONFIG_DIR: /data/config
+      BROWSE_ROOTS: /data
