@@ -1,8 +1,10 @@
 import { defineConfig } from '@playwright/test'
 
-// Playwright drives the packaged/dev Electron app itself via the `_electron`
-// API — there is no `webServer`/base URL here; each spec calls
-// `electron.launch({ args: ['.'] })` directly. See tests/e2e/.
+// Each spec spawns its own `dist/server/index.js` process against a per-test
+// temp CONFIG_DIR/BROWSE_ROOTS (see tests/e2e/server.ts), mirroring how the
+// Electron specs used to pass a per-test `--user-data-dir`. There is no
+// shared `webServer`/base URL here because tests need isolated data, not a
+// single shared instance.
 export default defineConfig({
   testDir: 'tests/e2e',
   // Packaged-app specs live in tests/e2e/packaged and need `npm run package`

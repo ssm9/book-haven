@@ -1,24 +1,24 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BatchResult } from '../../src/shared/inventory'
 import { openInventory } from '../../src/main/services/inventory'
+import { startServer, type TestServer } from './server'
 
-test('keeps main IPC and navigation responsive during a large inventory import', async () => {
+test('keeps main IPC and navigation responsive during a large inventory import', async ({ page: window }) => {
   test.setTimeout(60_000)
   const dir = mkdtempSync(join(tmpdir(), 'book-haven-background-inventory-'))
   const source = join(dir, 'torrents.json')
   const releases = 150_000
-  let app: Awaited<ReturnType<typeof electron.launch>> | undefined
+  let server: TestServer | undefined
   try {
     writeFileSync(source, JSON.stringify(Array.from({ length: releases }, (_, i) => ({
       btih: i.toString(16).padStart(40, '0'), display_name: `Local release ${i}`, group_name: 'fixture', is_metadata: false, data_size: 4
     }))))
-    app = await electron.launch({ args: ['.', `--user-data-dir=${dir}`] })
-    const window = await app.firstWindow()
-    await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, source)
+    server = await startServer(dir)
+    await window.goto(server.url)
     await window.getByText('Advanced Setup & Manual Import', { exact: true }).click()
     await window.getByRole('tab', { name: 'Local File Imports' }).click()
     const choose = window.getByRole('button', { name: 'Choose torrent list' })
@@ -36,6 +36,7 @@ test('keeps main IPC and navigation responsive during a large inventory import',
       })
     }))
     await choose.click()
+    await window.getByRole('dialog').getByRole('button', { name: 'torrents.json', exact: true }).click()
     expect(await check).toBe(true)
     await expect(window.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
     await window.getByRole('button', { name: /^Activity/ }).click()
@@ -43,15 +44,15 @@ test('keeps main IPC and navigation responsive during a large inventory import',
     await expect(recent.getByRole('listitem').filter({ hasText: 'Import torrent inventory' })).toContainText('Finished', { timeout: 20_000 })
     expect(await window.evaluate(() => globalThis.window.inventory.count())).toBe(releases)
     await expect(window.getByText('No database job running.')).toBeVisible()
-  } finally { await app?.close(); rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) }
+  } finally { await server?.close(); rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) }
 })
 
-test('pauses a folder job and resumes with bounded progress updates', async () => {
+test('pauses a folder job and resumes with bounded progress updates', async ({ page: window }) => {
   test.setTimeout(120_000)
   const dir = mkdtempSync(join(tmpdir(), 'book-haven-background-folder-'))
   const manifests = join(dir, 'manifests')
   const count = 2_000
-  let app: Awaited<ReturnType<typeof electron.launch>> | undefined
+  let server: TestServer | undefined
   try {
     mkdirSync(manifests)
     const inventory = openInventory(join(dir, 'inventory.db'))
@@ -67,12 +68,11 @@ test('pauses a folder job and resumes with bounded progress updates', async () =
         }
       })()
     } finally { inventory.close() }
-    app = await electron.launch({ args: ['.', `--user-data-dir=${dir}`] })
-    const window = await app.firstWindow()
-    await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, manifests)
+    server = await startServer(dir)
+    await window.goto(server.url)
     await window.getByRole('button', { name: 'Activity', exact: true }).click()
     await expect(window.getByText('No database job running.')).toBeVisible()
-    const first = await window.evaluate(async () => {
+    const firstPromise = window.evaluate(async () => {
       let pause: Promise<void> | undefined
       const stop = globalThis.window.activity.onChange(({ current }) => {
         if (current?.title === 'Index local torrent files' && current.canPause && !pause) {
@@ -86,6 +86,10 @@ test('pauses a folder job and resumes with bounded progress updates', async () =
         return result
       } finally { stop() }
     })
+    const picker = window.getByRole('dialog')
+    await picker.getByRole('button', { name: 'manifests/', exact: true }).click()
+    await picker.getByRole('button', { name: 'Choose this folder', exact: true }).click()
+    const first = await firstPromise
     expect(first).toMatchObject({ paused: true, failed: 0 })
     const checked = first?.indexed ?? 0
     expect(checked).toBeLessThan(count)
@@ -101,20 +105,20 @@ test('pauses a folder job and resumes with bounded progress updates', async () =
     expect(resumed).toEqual(expected)
     expect(updates).toBeLessThan((count - checked) / 4)
     await expect(recent.getByRole('listitem').first()).toContainText('Finished')
-  } finally { await app?.close(); rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) }
+  } finally { await server?.close(); rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) }
 })
 
-test('reports a worker startup failure without locking the app', async () => {
+test('reports a worker startup failure without locking the app', async ({ page: window }) => {
   const dir = mkdtempSync(join(tmpdir(), 'book-haven-background-unavailable-'))
-  let app: Awaited<ReturnType<typeof electron.launch>> | undefined
+  let server: TestServer | undefined
   try {
     writeFileSync(join(dir, 'settings.json'), JSON.stringify({ databaseDirectory: join(dir, 'missing-directory') }))
-    app = await electron.launch({ args: ['.', `--user-data-dir=${dir}`] })
-    const window = await app.firstWindow()
+    server = await startServer(dir)
+    await window.goto(server.url)
     await window.getByRole('button', { name: 'Activity', exact: true }).click()
     await expect(window.getByText('Background processing stopped. Restart Book Haven to try again.')).toBeVisible()
     await expect(window.evaluate(() => globalThis.window.inventory.count())).rejects.toThrow('Background processing stopped')
     await window.getByRole('button', { name: 'Settings', exact: true }).click()
     await expect(window.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
-  } finally { await app?.close(); rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) }
+  } finally { await server?.close(); rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) }
 })
