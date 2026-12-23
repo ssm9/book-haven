@@ -1,6 +1,7 @@
 services:
   book-haven:
     image: ghcr.io/ssm9/book-haven:latest
+    pull_policy: always
     restart: unless-stopped
     ports:
       - '8080:8080'
@@ -9,9 +10,9 @@ services:
       # /mnt/tank/book-haven/config. Create the three directories first
       # (or let Docker create them, then fix ownership — the container
       # runs as root, so TrueNAS-created ones work either way).
-      - /mnt/<pool>/book-haven/config:/data/config
-      - /mnt/<pool>/book-haven/db:/data/db
-      - /mnt/<pool>/book-haven/downloads:/data/downloads
+      - /mnt/tank/book-haven/config:/data/config
+      - /mnt/tank/book-haven/db:/data/db
+      - /mnt/tank/book-haven/downloads:/data/downloads
     environment:
       PORT: 8080
       CONFIG_DIR: /data/config
