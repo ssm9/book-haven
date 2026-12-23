@@ -9,18 +9,26 @@ must stay on a trusted LAN only — do not port-forward it, and do not put it
 behind a public reverse proxy. Everyone on the network has full control of
 the app.
 
-## Build the image
+## Get the image
+
+Every push to `main` builds and publishes the image via GitHub Actions
+(`.github/workflows/ci.yml`) to GitHub Container Registry:
+
+```
+ghcr.io/<owner>/book-haven:latest
+```
+
+(replace `<owner>` with the GitHub account/org this repo lives under). Use
+that reference directly — no need to build locally. If the package is
+private, TrueNAS Scale needs a registry login to pull it: create a GitHub
+[personal access token](https://github.com/settings/tokens) with `read:packages`
+scope and use it as the registry password (username: your GitHub username)
+when TrueNAS prompts for pull credentials.
+
+To build locally instead (e.g. to test a change before pushing):
 
 ```bash
 docker build -t book-haven .
-```
-
-Push it to a registry your TrueNAS Scale box can pull from (Docker Hub, GHCR, a
-local registry), e.g.:
-
-```bash
-docker tag book-haven registry.example.com/book-haven:latest
-docker push registry.example.com/book-haven:latest
 ```
 
 ## Run it locally (optional sanity check)
@@ -37,8 +45,7 @@ serves the app on `http://localhost:8080`.
 In the TrueNAS Scale UI, Apps → Discover Apps → Custom App (the exact wording
 varies by TrueNAS version; look for "deploy a custom Docker image"):
 
-- **Image repository**: `registry.example.com/book-haven` (whatever you pushed
-  above), tag `latest`.
+- **Image repository**: `ghcr.io/<owner>/book-haven`, tag `latest`.
 - **Port**: map container port `8080` to whatever host port you want (e.g.
   `8080:8080`).
 - **Storage / Host Path Volumes** — add three, each a host directory mapped to
