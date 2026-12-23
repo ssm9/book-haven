@@ -18,12 +18,12 @@ Every push to `main` builds and publishes the image via GitHub Actions
 ghcr.io/<owner>/book-haven:latest
 ```
 
-(replace `<owner>` with the GitHub account/org this repo lives under). Use
-that reference directly — no need to build locally. If the package is
-private, TrueNAS Scale needs a registry login to pull it: create a GitHub
-[personal access token](https://github.com/settings/tokens) with `read:packages`
-scope and use it as the registry password (username: your GitHub username)
-when TrueNAS prompts for pull credentials.
+For this repo, that's `ghcr.io/ssm9/book-haven:latest` — public, so TrueNAS
+can pull it with no registry login. (If you ever make the package private,
+TrueNAS needs a registry login to pull it: create a GitHub [personal access
+token](https://github.com/settings/tokens) with `read:packages` scope and use
+it as the registry password — username: your GitHub username — when TrueNAS
+prompts for pull credentials.)
 
 To build locally instead (e.g. to test a change before pushing):
 
@@ -40,12 +40,28 @@ docker compose up
 This builds the image, mounts `./data/{config,db,downloads}` on the host, and
 serves the app on `http://localhost:8080`.
 
-## Add it to TrueNAS Scale as a Custom App
+## Add it to TrueNAS Scale
 
-In the TrueNAS Scale UI, Apps → Discover Apps → Custom App (the exact wording
-varies by TrueNAS version; look for "deploy a custom Docker image"):
+### Option A: docker-compose.truenas.yml
 
-- **Image repository**: `ghcr.io/<owner>/book-haven`, tag `latest`.
+`docker-compose.truenas.yml` in this repo is ready to use as-is — it pulls
+`ghcr.io/ssm9/book-haven:latest` (no local build) and maps the three volumes.
+Edit its `/mnt/<pool>/book-haven/...` paths to match your actual pool/dataset
+name, then:
+
+- **TrueNAS Scale 24.10+ ("Electric Eel") and later**: Apps → Discover Apps →
+  Custom App → "Install via YAML" (wording varies by version), paste the
+  file's contents in.
+- **Older versions / via shell**: SSH in (or use the shell app) and run
+  `docker compose -f docker-compose.truenas.yml up -d` from wherever you put
+  the file.
+
+### Option B: manual Custom App form
+
+If your TrueNAS version's UI wants fields instead of YAML, Apps → Discover
+Apps → Custom App (look for "deploy a custom Docker image"):
+
+- **Image repository**: `ghcr.io/ssm9/book-haven`, tag `latest`.
 - **Port**: map container port `8080` to whatever host port you want (e.g.
   `8080:8080`).
 - **Storage / Host Path Volumes** — add three, each a host directory mapped to
@@ -59,6 +75,7 @@ varies by TrueNAS version; look for "deploy a custom Docker image"):
   - `DB_DIR=/data/db` (the book catalog database)
   - `DOWNLOAD_DIR=/data/downloads` (downloaded books)
   - `BROWSE_ROOTS=/data`
+- **Restart policy**: "unless stopped"/"always" if offered.
 
 Save and deploy. Once the app is running, open `http://<truenas-host>:8080` in
 a browser.
